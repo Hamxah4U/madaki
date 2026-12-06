@@ -168,17 +168,50 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 ?>
 
 <style>
-/* Make every report table fit the screen (no sideways scrolling).
-   #peopleTable (the entry form at the top) is intentionally NOT touched. */
-#printArea .table-responsive{ overflow-x:visible; }
-#printArea table.table{ width:100%; table-layout:auto; font-size:.8rem; }
-#printArea table.table th,
-#printArea table.table td{ white-space:normal!important; word-break:break-word; padding:.35rem .4rem; vertical-align:middle; }
-#printArea table.table td strong{ font-size:inherit; }
-#printArea table.table .btn{ font-size:.7rem; padding:.15rem .4rem; margin:1px 0; }
-#printArea table.table td.no-print{ min-width:0; }
+/* 1) Driver info table (#headArea): stays compact and wraps to fit the screen.
+      #peopleTable (the entry form at the top) is intentionally NOT touched. */
+#headArea table.table{ width:100%; table-layout:auto; font-size:.8rem; }
+#headArea table.table th,
+#headArea table.table td{ white-space:normal!important; word-break:break-word; padding:.35rem .4rem; vertical-align:middle; }
+#headArea table.table .btn{ font-size:.7rem; padding:.15rem .4rem; margin:1px 0; }
 #printArea .print-header h3{ font-size:1.2rem; }
+
+/* 2) Every other report table behaves like the entry form table:
+      content stays on one line and the table scrolls inside the content area
+      (the page itself never overflows). */
+#printArea .table-responsive{ overflow-x:auto; -webkit-overflow-scrolling:touch; }
+#printArea .table-responsive table.table{ font-size:.8rem; }
+#printArea .table-responsive table.table th,
+#printArea .table-responsive table.table td{ white-space:nowrap; padding:.35rem .5rem; vertical-align:middle; }
+#printArea .table-responsive table.table td strong{ font-size:inherit; }
+#printArea .table-responsive table.table .btn{ font-size:.7rem; padding:.15rem .4rem; margin:1px 0; }
 #printArea tfoot tr{ font-size:.9rem!important; }
+
+/* 3) Let the report area use the full width of the content area (no side gaps).
+      Only #printArea is overridden; #headArea (driver info) keeps its own sizing. */
+#printArea{
+  width:100%!important;
+  max-width:none!important;
+  margin-left:0!important;
+  margin-right:0!important;
+  padding-left:0!important;
+  padding-right:0!important;
+}
+#printGroupMarket{ width:100%; }
+#printGroupMarket table.table{ width:100%; margin-bottom:1rem; }
+
+/* 4) MOBILE: driver info table keeps each value on one line and scrolls sideways
+      instead of breaking words letter by letter. Desktop is unchanged. */
+@media (max-width: 768px) {
+  #headArea .table-responsive{ overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  #headArea .table-responsive table.table{ width:max-content; min-width:100%; }
+  #headArea .table-responsive table.table th,
+  #headArea .table-responsive table.table td{
+    white-space:nowrap!important;
+    word-break:normal!important;
+  }
+  #headArea .table-responsive table.table .d-flex span{ margin-right:14px; }
+}
 </style>
 
 <div id="wrapper">
@@ -199,6 +232,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <th>#</th>
                     <th>Full Name</th>
                     <th>Market</th>
+                    <th>Animal</th>
                     <th>No. of Animal</th>
                     <th>Death</th>
                     <th>Surviving</th>
@@ -239,6 +273,18 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                           <?= htmlspecialchars($market2['name']) ?>
                         </option>
                         <?php endforeach ?>
+                      </select>
+                    </td>
+                    <td>
+                      <select name="animal[]" class="form-control animal-select w-100">
+                          <option value="">-- select animal --</option>
+                          <?php
+                          $stmt = $db->conn->prepare("SELECT * FROM `department_tbl` ORDER BY Department");
+                          $stmt->execute();
+                          $rows = $stmt->fetchAll();
+                          foreach($rows as $row) : ?>
+                              <option value="<?= $row['deptID'] ?>"><?= htmlspecialchars($row['Department']) ?></option>
+                          <?php endforeach ?>
                       </select>
                     </td>
                     <td><input type="number" name="total_animal[]" style="width: 66px;" value="<?= $editData['total_animal'] ?? '' ?>" class="form-control" <?= $ro ?>></td>
@@ -286,9 +332,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
             <button class="btn btn-success" onclick="sendAllReceiptsViaAPI(<?= $transport_id ?>)">
                 <i class="fab fa-whatsapp"></i> Send All Receipts on WhatsApp
             </button>
-            <!-- <button class="btn btn-success" onclick="sendAllReceiptsOnWhatsApp()">
-                <i class="fab fa-whatsapp"></i> Send All Receipts to WhatsApp
-            </button> -->
+           
           </div>
 
           <?php
@@ -325,8 +369,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                 <small><?= date('d M Y') ?></small>
               </div>
 
+              <div class="table-responsive">
               <table class="table table-bordered text-nowrap mb-3" width="100%">
-                <tr></tr>
+                <tr>
                   <th colspan="6"><a href="/edittransportation?id=<?= $_GET['id'] ?>" class="btn btn-info no-print">Edit Driver Info.</a></th>
                 </tr>
                 <tr>
@@ -398,11 +443,11 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   <td><?= $driverInfo['agentphone'] ?? '' ?></td>
                 </tr>
               </table>
+              </div>
             </div>
             
             <div id="printGroupMarket" class="table-responsive">
             <table class="table table-bordered text-nowrap">
-              <div id="printGroupMarket">
                 <thead>
                   <tr>
                     <th>#</th>
@@ -581,7 +626,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   </tr>
                   <?php endforeach; ?>
 
-                  <tr style="background:#ffeeba; font-weight:bold;" data-market-group="<?= htmlspecialchars($previousMarket, ENT_QUOTES) ?>">
+                  <tr style="background:#ffeeba; font-weight:bold;" data-market-group="<?= htmlspecialchars($previousMarket ?? '', ENT_QUOTES) ?>">
                     <td colspan="2">Subtotal (<?= $previousMarket ?>)</td>
                     <td><?= $marketAnimals ?></td>
                     <td><?= $marketDeath ?></td>
@@ -701,7 +746,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   <?php endif; ?>
                   <?php endforeach; ?>
                 </tfoot>
-              </div>
             </table>
             </div>
             
@@ -712,10 +756,12 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   <table class="table table-bordered text-nowrap">
                     <thead>
                       <tr>
-                        <?php if ($_SESSION['role'] == 'Admin'): ?>
-                        <button class="btn btn-primary" type="button" data-target="#modalUser" data-toggle="modal"><strong>Expenses</strong></button>
-                        <?php endif ?>
-                        <button class="btn btn-dark no-print" onclick="expenses('expenses')">Print</button>
+                        <th colspan="6">
+                          <?php if ($_SESSION['role'] == 'Admin'): ?>
+                          <button class="btn btn-primary" type="button" data-target="#modalUser" data-toggle="modal"><strong>Expenses</strong></button>
+                          <?php endif ?>
+                          <button class="btn btn-dark no-print" onclick="expenses('expenses')"><strong>Print</strong></button>
+                          </th>
                       </tr>
                       <tr>
                         <th>#</th>
@@ -729,7 +775,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <tbody>
                       <?php
                         $exponly = 0;
-                        $exp = $db->conn->prepare("SELECT * FROM `expenses` WHERE `status` = 'exp' AND driver_id = :id");
+                        $exp = $db->conn->prepare("SELECT * FROM `expenses`
+                        LEFT JOIN exp_list ON exp_list.id = expenses.reason
+                        WHERE expenses.`status` = 'exp' AND driver_id = :id");
                         $exp->execute(['id' => $transport_id]);
                         $row_exps = $exp->fetchALL();
                         foreach ($row_exps as $index => $row_exp) :
@@ -737,7 +785,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       ?>
                       <tr>
                         <td><?= $index + 1 ?></td>
-                        <td><?= $row_exp['reason'] ?></td>
+                        <td><?= $row_exp['name'] ?></td>
                         <td class="text-danger"><?= number_format($row_exp['amount']) ?></td>
                         <td><?= $row_exp['daterecorded'] ?></td>
                         <td><?= $row_exp['timerecorded'] ?></td>
@@ -752,7 +800,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <tfoot>
                       <tr style="background:#f1f1f1; font-weight:bold; color:red">
                         <td colspan="2">Total</td>
-                        <th colspan="5">₦<?= number_format($exponly) ?></th>
+                        <th colspan="4">₦<?= number_format($exponly) ?></th>
                       </tr>
                     </tfoot>
                   </table>
@@ -765,10 +813,13 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <thead>
                       <?php if ($_SESSION['role'] == 'Admin'): ?>
                       <tr>
-                        <button type="button" data-target="#modelOtherExpenses" data-toggle="modal" class="btn btn-primary"><strong>Other Expenses</strong></button>
+                        <th colspan="6">
+                          <button type="button" data-target="#modelOtherExpenses" data-toggle="modal" class="btn btn-primary"><strong>Other Expenses</strong></button>
+                          <button class="btn btn-dark no-print" onclick="other_expenses('other_expenses')"><strong>Print</strong></button>
+                        </th>
                       </tr>
                       <?php endif ?>
-                      <button class="btn btn-dark no-print" onclick="other_expenses('other_expenses')">Print</button>
+                      <!-- <button class="btn btn-dark no-print" onclick="other_expenses('other_expenses')">Print</button> -->
                       <tr>
                         <th>#</th>
                         <th>Reason</th>
@@ -781,7 +832,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <tbody>
                       <?php
                         $exponly = 0;
-                        $exp = $db->conn->prepare("SELECT * FROM `expenses` WHERE `status` = 'other_exp' AND driver_id = :id");
+                        $exp = $db->conn->prepare("SELECT * FROM `expenses` 
+                        LEFT JOIN exp_list ON exp_list.id = expenses.reason
+                        WHERE expenses.`status` = 'other_exp' AND driver_id = :id");
                         $exp->execute(['id' => $transport_id]);
                         $row_exps = $exp->fetchALL();
                         foreach ($row_exps as $index => $row_exp) :
@@ -789,7 +842,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       ?>
                       <tr>
                         <td><?= $index + 1 ?></td>
-                        <td><?= $row_exp['reason'] ?></td>
+                        <td><?= $row_exp['name'] ?></td>
                         <td class="text-danger"><?= number_format($row_exp['amount']) ?></td>
                         <td><?= $row_exp['daterecorded'] ?></td>
                         <td><?= $row_exp['timerecorded'] ?></td>
@@ -818,8 +871,11 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                 <div class="table-responsive">
                   <table class="table table-bordered text-nowrap">
                     <thead>
-                      <tr><button type="button" data-target="#modelComment" data-toggle="modal" class="btn btn-primary"><strong>Comments</strong></button>
-                        <button class="btn btn-dark no-print" onclick="comments('comments')">Print</button>
+                      <tr>
+                        <th colspan="6">
+                          <button type="button" data-target="#modelComment" data-toggle="modal" class="btn btn-primary"><strong>Comments</strong></button>
+                          <button class="btn btn-dark no-print" onclick="comments('comments')"><strong>Print</strong></button>
+                        </th>
                       </tr>
                       <tr>
                         <th>#</th>
@@ -868,10 +924,12 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   <table class="table table-bordered text-nowrap">
                     <thead>
                       <tr>
-                        <?php if ($_SESSION['role'] == 'Admin'): ?>
-                        <button type="button" data-target="#modelotherComment" data-toggle="modal" class="btn btn-primary"><strong>Other Comments</strong></button>
-                        <?php endif ?>
-                        <button class="btn btn-dark no-print" onclick="other_comments('other_comments')">Print</button>
+                        <th colspan="5">
+                          <?php if ($_SESSION['role'] == 'Admin'): ?>
+                          <button type="button" data-target="#modelotherComment" data-toggle="modal" class="btn btn-primary"><strong>Other Comments</strong></button>
+                          <?php endif ?>
+                          <button class="btn btn-dark no-print" onclick="other_comments('other_comments')"><strong>Print</strong></button>
+                        </th>
                       </tr>
                       <tr>
                         <th>#</th>
@@ -913,8 +971,11 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                 <div class="table table-responsive">
                   <table class="table table-bordered text-nowrap">
                     <thead>
-                      <tr><button type="button" data-target="#modeldiary" data-toggle="modal" class="btn btn-primary"><strong>Diary</strong></button>
-                        <button class="btn btn-dark no-print" onclick="diary('diary')">Print</button>
+                      <tr>
+                        <th colspan="5">
+                          <button type="button" data-target="#modeldiary" data-toggle="modal" class="btn btn-primary"><strong>Diary</strong></button>
+                          <button class="btn btn-dark no-print" onclick="diary('diary')"><strong>Print</strong></button>
+                        </th>
                       </tr>
                       <tr>
                         <th>#</th>
@@ -1181,7 +1242,18 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
               <input type="hidden" name="transport_id" value="<?= $transport_id ?? '' ?>">
               <div class="form-group">
                 <label for="my-input">Reason</label>
-                <textarea name="reason" id="other_reason_field" class="form-control" rows="3" required></textarea>
+                <select name="reason" id="reason" class="form-control" required>
+                  <option value="">--Select Reason--</option>
+                  <?php
+                    $stmt = $db->conn->prepare('SELECT * FROM exp_list WHERE `status` = \'active\' ORDER BY name ASC');
+                    $stmt->execute();
+                    $row_expList = $stmt->fetchALL();
+                    foreach($row_expList AS $rowExp): ?>
+                    <option value="<?= $rowExp['id'] ?>"><?= $rowExp['name'] ?></option>
+                  <?php endforeach ?>
+                </select>
+
+                <!-- <textarea name="reason" id="other_reason_field" class="form-control" rows="3" required></textarea> -->
                 <small class="text-danger" id="errorReason"></small>
               </div>
               
@@ -1344,90 +1416,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
               Swal.fire({ icon: 'error', title: 'Error', text: 'A network or server error occurred. Check the receipts already sent before trying again.' });
           }
       }
-
-     /*  function sendAllReceiptsOnWhatsApp() {
-        // Collect all unique rows that contain customer data
-        let rows = document.querySelectorAll('#printGroupMarket tbody tr[data-market-group]');
-        
-        // Filter rows that have action buttons containing valid data-phone and data-id
-        let recipients = [];
-        document.querySelectorAll('.receiptBtn').forEach(btn => {
-            let phone = btn.getAttribute('data-phone');
-            let id = btn.getAttribute('data-id');
-            let tid = btn.getAttribute('data-tid');
-            
-            // Find customer name from the table row
-            let row = btn.closest('tr');
-            let nameCell = row ? row.cells[1] : null;
-            let customerName = nameCell ? nameCell.innerText.trim() : 'Valued Customer';
-
-            if (phone && phone.trim() !== "") {
-                recipients.push({ id, tid, phone, customerName });
-            }
-        });
-
-          if (recipients.length === 0) {
-              alert("No valid customer phone numbers found on this sheet.");
-              return;
-          }
-
-          if (!confirm(`This will prepare WhatsApp messages for ${recipients.length} customers sequentially. Do you want to proceed?`)) {
-              return;
-          }
-
-          // Loop through recipients with a small delay so browser popup blockers don't block them
-          recipients.forEach((recipient, index) => {
-              setTimeout(() => {
-                  let formattedPhone = recipient.phone.trim();
-                  if (formattedPhone.startsWith('0')) {
-                      formattedPhone = '234' + formattedPhone.substring(1);
-                  }
-
-                  let receiptLink = window.location.origin + `/receipt?id=${recipient.id}&tid=${recipient.tid}`;
-                  let message = `Hello *${recipient.customerName}*,\n\nYour transportation and payment receipt from *Bashir Madaki Transport* is ready.\n\n📄 View or download your receipt here:\n${receiptLink}\n\nThank you for your patronage!`;
-                  
-                  let whatsappUrl = `https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`;
-                  window.open(whatsappUrl, '_blank');
-              }, index * 1000); // 1-second interval between tabs/windows to prevent browser blocking
-          });
-      } */
-
-      // share text receipt
-      /* function shareOnWhatsApp(id, tid, phone, customerName) {
-        if (!phone || phone.trim() === "") {
-            alert("Customer phone number is missing.");
-            return;
-        }
-
-        // Clean up the phone number for international format (e.g., Nigeria +234)
-        let formattedPhone = phone.trim();
-        if (formattedPhone.startsWith('0')) {
-            formattedPhone = '234' + formattedPhone.substring(1);
-        }
-
-        let name = customerName ? customerName : "Valued Customer";
-
-        // Fetch the receipt modal content
-        fetch(`/receipt-modal?id=${id}&tid=${tid}`)
-            .then(res => res.text())
-            .then(html => {
-                // Convert the HTML receipt content into clean plain text
-                let parser = new DOMParser();
-                let doc = parser.parseFromString(html, 'text/html');
-                let receiptText = doc.body.innerText.trim();
-
-                // Build the WhatsApp message payload
-                let message = `Hello *${name}*,\n\nHere is your transportation payment receipt summary:\n\n-------------------\n${receiptText}\n-------------------\n\nThank you for your patronage!`;
-                
-                let whatsappUrl = `https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`;
-                window.open(whatsappUrl, '_blank');
-            })
-            .catch(err => {
-                console.error(err);
-                alert("Could not load receipt details for WhatsApp sharing.");
-            });
-      }
-    */
+      //////end
 
 </script>
 <!-- model receipt -->

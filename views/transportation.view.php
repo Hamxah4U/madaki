@@ -24,7 +24,16 @@
             ?>
             <!-- Begin Page Content -->
 
-					<div class="container-fluid">                     
+					<div class="container-fluid">    
+                        
+                        <div class="d-sm-flex align-items-center justify-content-between mb-4">
+                           
+                                
+                                <a href="/old-transportation" class="d-none d-sm-inline-block btn btn-sm btn-primary shadow-sm">
+                                    <i class="fas fa-download fa-sm text-white-50"></i> <strong>Old Record</strong>
+                                </a>
+                        
+                        </div>
 						<div class="row mb-4">
 							<div class="col-md-12 col-lg-12">
 								<div class="table-responsive">
