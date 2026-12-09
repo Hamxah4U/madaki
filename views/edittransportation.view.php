@@ -1,4 +1,3 @@
-
 <?php
 		require 'model/Database.php';    
         require 'partials/security.php'; 
@@ -13,6 +12,33 @@
    $stmt = $db->conn->prepare('SELECT * FROM transportation WHERE id = :id');
    $stmt->execute(['id' => $driverID]);
     $driver = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    // Animals + prices already saved for this driver
+    $taStmt = $db->conn->prepare('SELECT animal_id, price FROM transportation_animals WHERE transportation_id = :id ORDER BY id');
+    $taStmt->execute(['id' => $driverID]);
+    $driverAnimalRows = $taStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // Keep one empty row when the driver has no animals yet
+    if (empty($driverAnimalRows)) {
+      $driverAnimalRows = [['animal_id' => '', 'price' => '']];
+    }
+
+    // All animals (active ones, plus any inactive animal this driver already uses)
+    $selectedIds = array_map('intval', array_column($driverAnimalRows, 'animal_id'));
+    $allAnimals = $db->conn->query("SELECT deptID, Department, Status FROM `department_tbl` ORDER BY Department")->fetchAll(PDO::FETCH_ASSOC);
+
+    // Builds the <option> list for one animal row
+    $animalOptionsFor = function ($selectedId) use ($allAnimals, $selectedIds) {
+      $html = '<option value="">-- select animal --</option>';
+      foreach ($allAnimals as $a) {
+        if ($a['Status'] !== 'Active' && !in_array((int)$a['deptID'], $selectedIds, true)) {
+          continue;
+        }
+        $sel = ((string)$selectedId === (string)$a['deptID']) ? 'selected' : '';
+        $html .= '<option value="' . (int)$a['deptID'] . '" ' . $sel . '>' . htmlspecialchars($a['Department']) . '</option>';
+      }
+      return $html;
+    };
 ?>
  
 
@@ -125,6 +151,28 @@
               </div>
             </div>
 
+            <h6 class="mt-3"><strong>Animals &amp; Prices</strong></h6>
+            <div id="animalRows">
+              <?php foreach ($driverAnimalRows as $ar): ?>
+              <div class="form-row animal-row">
+                <div class="form-group col-md-5">
+                  <select name="animal[]" class="form-control">
+                    <?= $animalOptionsFor($ar['animal_id']) ?>
+                  </select>
+                </div>
+                <div class="form-group col-md-5">
+                  <input type="number" step="any" min="0" name="animal_price[]" class="form-control" placeholder="Price (₦)" value="<?= $ar['price'] !== '' ? (float)$ar['price'] : '' ?>">
+                </div>
+                <div class="form-group col-md-2">
+                  <button type="button" class="btn btn-danger btn-block remove-row">&times;</button>
+                </div>
+              </div>
+              <?php endforeach ?>
+            </div>
+            <small class="text-danger" id="errorAnimals"></small><br>
+            <button type="button" id="addAnimalRow" class="btn btn-secondary btn-sm mb-3">+ Add another animal</button>
+            <br>
+
             <button type="submit" class="btn btn-info mb-3"><strong>Update</strong></button>
           </form>
             
@@ -137,8 +185,28 @@
 
 <script>
   $(document).ready(function(){
+
+    // add a row (clone the first one, clear its values)
+    $('#addAnimalRow').on('click', function(){
+      const $row = $('#animalRows .animal-row:first').clone();
+      $row.find('select').val('');
+      $row.find('input').val('');
+      $('#animalRows').append($row);
+    });
+
+    // remove a row (always keep at least one)
+    $(document).on('click', '.remove-row', function(){
+      if ($('#animalRows .animal-row').length > 1) {
+        $(this).closest('.animal-row').remove();
+      } else {
+        // last row: just clear it
+        $(this).closest('.animal-row').find('select, input').val('');
+      }
+    });
+
     $('#addTransaction').on('submit', function(e){
       e.preventDefault();
+      $('.text-danger').text('');
       $.ajax({
         url: 'model/updatedriverinfo.php',
         dataType: 'JSON',
@@ -146,7 +214,6 @@
         data: $(this).serialize(),
         success: function(response){
           if(response.status){
-          //  alert(response.success.message);
 					const Toast = Swal.mixin({
 							toast: true,
 							position: "top-end",
@@ -161,12 +228,9 @@
 						Toast.fire({
 							icon: "info",
 							title: 'Driver info updated successfully!',
-						}).thenn(() => {
+						}).then(() => {
               location.reload();
             });
-
-            $('.text-danger').text('');
-						$('#addTransaction')[0].reset();
 
           }else{
 						
@@ -174,6 +238,8 @@
             $("#errorBossNo").text(response.errors.bossno || '');
             $('#errorDriverAmount').text(response.errors.driver_amount || '');
             $('#errorAmountPerAnimal').text(response.errors.amount_per_animal || '');
+            $('#errorAnimals').text(response.errors.animals || '');
+            if (response.errors.general) alert(response.errors.general);
           }
         },
         error: function(xhr, status, error){

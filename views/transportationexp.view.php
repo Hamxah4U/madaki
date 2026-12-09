@@ -61,6 +61,33 @@ if (isset($_GET['edit'])) {
     }
 }
 
+// ---------------------------------------------------------------
+// Animals + prices registered for THIS driver (transportation_animals).
+// Built once here and reused in the first row and in the "Add Person" row.
+// Must stay AFTER the $editData block so the saved animal can be preselected.
+// ---------------------------------------------------------------
+$animalStmt = $db->conn->prepare(
+  "SELECT d.deptID, d.Department, ta.price
+   FROM transportation_animals ta
+   JOIN department_tbl d ON d.deptID = ta.animal_id
+   WHERE ta.transportation_id = :id
+   ORDER BY d.Department"
+);
+$animalStmt->execute(['id' => $transport_id]);
+$driverAnimals = $animalStmt->fetchAll(PDO::FETCH_ASSOC);
+
+$animalOptions = '<option value="">-- select animal --</option>';
+foreach ($driverAnimals as $a) {
+  $selected = ($editData['animal_id'] ?? '') == $a['deptID'] ? 'selected' : '';
+  $animalOptions .= sprintf(
+    '<option value="%d" data-price="%s" %s>%s</option>',
+    $a['deptID'],
+    (float)$a['price'],
+    $selected,
+    htmlspecialchars($a['Department'])
+  );
+}
+
 $isAgent = ($_SESSION['role'] == 'Agent');
 $ro = ($_SESSION['role'] == 'Agent') ? 'readonly' : '';
 
@@ -68,11 +95,24 @@ $ro = ($_SESSION['role'] == 'Agent') ? 'readonly' : '';
 
 <?php
 if (isset($_POST['save'])) {
+
+    // Look up the price for this driver + animal (never trust the posted value)
+    $priceStmt = $db->conn->prepare(
+        "SELECT price FROM transportation_animals
+         WHERE transportation_id = :tid AND animal_id = :aid"
+    );
+    $getAnimalPrice = function ($animalId) use ($priceStmt, $transport_id) {
+        if (empty($animalId)) return null;
+        $priceStmt->execute(['tid' => $transport_id, 'aid' => (int)$animalId]);
+        $p = $priceStmt->fetchColumn();
+        return $p !== false ? (float)$p : null;
+    };
+
     // UPDATE (single row edit)
     if (!empty($_POST['edit_id'])) {
-      $fname = $_POST['fullname'];
+        $animalId = !empty($_POST['animal'][0]) ? (int)$_POST['animal'][0] : null;
 
-        $stmt = $db->conn->prepare(" UPDATE transportation_expenses SET
+        $stmt = $db->conn->prepare("UPDATE transportation_expenses SET
                 fullname = :fullname,
                 customer_id = :customer_id,
                 total_animal = :total_animal,
@@ -80,42 +120,38 @@ if (isset($_POST['save'])) {
                 first_payment = :first_payment,
                 second_payment = :second_payment,
                 third_payment = :third_payment,
-                market = :market
-                WHERE id = :id
-            ");
+                market = :market,
+                animal_id = :animal_id,
+                animal_price = :animal_price
+                WHERE id = :id");
 
         $stmt->execute([
-            'fullname' => $_POST['fullname'][0],
-            'customer_id' => $_POST['fullname'][0], // Assuming the customer ID is the same as the fullname for this example
-            'total_animal' => $_POST['total_animal'][0],
-            'death_animal' => $_POST['death_animal'][0],
-            'first_payment' => $_POST['first_payment'][0],
+            'fullname'       => $_POST['fullname'][0],
+            'customer_id'    => $_POST['fullname'][0], // Assuming the customer ID is the same as the fullname for this example
+            'total_animal'   => $_POST['total_animal'][0],
+            'death_animal'   => $_POST['death_animal'][0],
+            'first_payment'  => $_POST['first_payment'][0],
             'second_payment' => $_POST['second_payment'][0],
-            'third_payment' => $_POST['third_payment'][0],
-            'market' => $_POST['market'][0],
-            'id'       => $_POST['edit_id']
+            'third_payment'  => $_POST['third_payment'][0],
+            'market'         => $_POST['market'][0],
+            'animal_id'      => $animalId,
+            'animal_price'   => $getAnimalPrice($animalId),
+            'id'             => $_POST['edit_id'],
         ]);
         logUserActivity('UPDATE', 'transportation_expenses table', "Updated expense for Transportation ID: $transport_id");
 
     } else {
-        $stmt = $db->conn->prepare("
-                INSERT INTO transportation_expenses 
-                (total_animal, transportation_id, fullname, death_animal, first_payment, second_payment, third_payment, market, customer_id)
-                VALUES 
-                (:total_animal, :tid, :fullname, :death, :first, :second, :third, :market, :customer_id)
-            ");
+        // INSERT (one or many rows)
+        $stmt = $db->conn->prepare("INSERT INTO transportation_expenses
+                (total_animal, transportation_id, fullname, death_animal, first_payment, second_payment, third_payment, market, customer_id, animal_id, animal_price)
+                VALUES
+                (:total_animal, :tid, :fullname, :death, :first, :second, :third, :market, :customer_id, :animal_id, :animal_price)");
 
         foreach ($_POST['fullname'] as $key => $name) {
             if (empty($name)) continue;
-            if (empty(trim($_POST['fullname'][$key]))) {
-                $errors['fullname'] = 'Fullname is required';
-            }
 
-            if ($transport_id && !empty(trim($_POST['fullname'][$key]))) {
-                $checkStmt = $db->conn->prepare("SELECT COUNT(*) FROM transportation_expenses WHERE transportation_id = :tid AND fullname = :fullname");
-                $checkStmt->execute(['tid' => $transport_id, 'fullname' => trim($_POST['fullname'][$key])]);
-                $count = $checkStmt->fetchColumn();
-            }
+            $animalId = !empty($_POST['animal'][$key]) ? (int)$_POST['animal'][$key] : null;
+
             $stmt->execute([
                 'total_animal' => $_POST['total_animal'][$key] ?? null,
                 'tid'          => $transport_id,
@@ -125,7 +161,9 @@ if (isset($_POST['save'])) {
                 'second'       => $_POST['second_payment'][$key] ?? null,
                 'third'        => $_POST['third_payment'][$key] ?? null,
                 'market'       => $_POST['market'][$key] ?? null,
-                'customer_id'  => $_POST['fullname'][$key] ?? null,
+                'customer_id'  => $name,
+                'animal_id'    => $animalId,
+                'animal_price' => $getAnimalPrice($animalId),
             ]);
 
             logUserActivity('CREATE', 'transportation_expenses table', "New customer: $name.");
@@ -276,16 +314,8 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       </select>
                     </td>
                     <td>
-                      <select name="animal[]" class="form-control animal-select w-100">
-                          <option value="">-- select animal --</option>
-                          <?php
-                          $stmt = $db->conn->prepare("SELECT * FROM `department_tbl` ORDER BY Department");
-                          $stmt->execute();
-                          $rows = $stmt->fetchAll();
-                          foreach($rows as $row) : ?>
-                              <option value="<?= $row['deptID'] ?>"><?= htmlspecialchars($row['Department']) ?></option>
-                          <?php endforeach ?>
-                      </select>
+                      <select name="animal[]" class="form-control animal-select w-100"><?= $animalOptions ?></select>
+                      <input type="text" name="animal_tp_cost[]" class="form-control animal-text w-100 mt-1" placeholder="Price (₦)" value="<?= $editData['animal_price'] ?? '' ?>" readonly>
                     </td>
                     <td><input type="number" name="total_animal[]" style="width: 66px;" value="<?= $editData['total_animal'] ?? '' ?>" class="form-control" <?= $ro ?>></td>
                     <td><input type="number" name="death_animal[]" style="width: 66px;" value="<?= $editData['death_animal'] ?? '' ?>" class="form-control"></td>
@@ -321,7 +351,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
               <?php if($next): ?>
                 <a href="/transportationexp?id=<?= $next['id'] ?>" class="btn btn-primary">Next Motor</a>&nbsp;
               <?php else: ?>
-                <button class="btn btn-primary" disabled>Next Motor</button>
+                <button class="btn btn-primary" disabled>Next Motor</button>&nbsp;
               <?php endif; ?>
             </div>
           </div>
@@ -1527,6 +1557,12 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 <script type="text/javascript">
   $(document).ready(function() {
       let rowCount = 1;
+
+      // Fill the price box when an animal is chosen (works for rows added later too)
+      $(document).on('change', '.animal-select', function () {
+        const price = $(this).find('option:selected').data('price');
+        $(this).closest('td').find('.animal-text').val(price !== undefined ? price : '');
+      });
       
       // 🔸 RESTORE DYNAMIC ADD PERSON ROWS LISTENERS 
       $('#addRow').click(function() {
@@ -1557,6 +1593,10 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <option value="<?= $market2['id'] ?>"><?= htmlspecialchars($market2['name']) ?></option>
                     <?php endforeach; ?>
                   </select>
+              </td>
+              <td>
+                  <select name="animal[]" class="form-control animal-select w-100"><?= $animalOptions ?></select>
+                  <input type="text" name="animal_tp_cost[]" class="form-control animal-text w-100 mt-1" placeholder="Price (₦)" readonly>
               </td>
               <td><input type="number" name="total_animal[]" style="width: 66px;" class="form-control"></td>
               <td><input type="number" name="death_animal[]" style="width: 66px;" class="form-control"></td>

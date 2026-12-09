@@ -115,6 +115,33 @@
               </div>
             </div>
 
+            <div class="form-row">
+              <h6 class="mt-3"><strong>Animals &amp; Prices</strong></h6>
+              <div id="animalRows">
+                <div class="form-row animal-row">
+                  <div class="form-group col-md-5">
+                    <select name="animal[]" class="form-control">
+                      <option value="">-- select animal --</option>
+                      <?php
+                      $stmt = $db->conn->prepare("SELECT deptID, Department FROM `department_tbl` WHERE Status = 'Active' ORDER BY Department");
+                      $stmt->execute();
+                      foreach ($stmt->fetchAll() as $row): ?>
+                        <option value="<?= $row['deptID'] ?>"><?= htmlspecialchars($row['Department']) ?></option>
+                      <?php endforeach ?>
+                    </select>
+                  </div>
+                  <div class="form-group col-md-5">
+                    <input type="number" step="any" min="0" name="animal_price[]" class="form-control" placeholder="Price (₦)">
+                  </div>
+                  <div class="form-group col-md-2">
+                    <button type="button" class="btn btn-danger btn-block remove-row">&times;</button>
+                  </div>
+                </div>
+              </div>
+              <small class="text-danger" id="errorAnimals"></small><br>
+              <button type="button" id="addAnimalRow" class="btn btn-secondary btn-sm mb-3">+ Add another animal</button>
+            </div>
+
             <button type="submit" class="btn btn-primary mb-3"><strong>Add</strong></button>
           </form>
             
@@ -124,6 +151,23 @@
 		</div>
 		<!-- End of Main Content -->
 <?php  require 'partials/footer.php'; ?>
+
+<script>
+  // add a row (clone the first one, clear its values)
+$('#addAnimalRow').on('click', function(){
+  const $row = $('#animalRows .animal-row:first').clone();
+  $row.find('select').val('');
+  $row.find('input').val('');
+  $('#animalRows').append($row);
+});
+
+// remove a row (always keep at least one)
+$(document).on('click', '.remove-row', function(){
+  if ($('#animalRows .animal-row').length > 1) {
+    $(this).closest('.animal-row').remove();
+  }
+});
+</script>
 
 <script>
   $(document).ready(function(){
