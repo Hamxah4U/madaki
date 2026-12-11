@@ -11,12 +11,36 @@ if (!isset($_GET['id']) || empty($_GET['id'])) {
 
 $transport_id = (int)$_GET['id'];
 
-$stmt = $db->conn->prepare("SELECT te.*, m.name, status_id, t.amount_per_animal, c.fullname AS customer_name, c.phone AS customer_phone, c.phone
+/* $stmt = $db->conn->prepare("SELECT te.*, m.name, status_id, t.amount_per_animal, c.fullname
+  AS customer_name, c.phone
+  AS customer_phone, c.phone
   FROM transportation_expenses te
   JOIN transportation t ON t.id = te.transportation_id
   LEFT JOIN customers_tbl c ON c.id = te.customer_id
   LEFT JOIN market_2 m ON m.id = te.market
-  WHERE transportation_id = :id ORDER BY market");
+  -- LEFT JOIN `transportation_animals` ta ON ta.transportation_id = t.id 
+  WHERE transportation_id = :id ORDER BY market"); */
+$stmt = $db->conn->prepare("
+  SELECT
+    te.*,
+    m.name,
+    t.amount_per_animal,
+    c.fullname AS customer_name,
+    c.phone AS customer_phone,
+    ta.price AS animalPrice,
+    status_id
+  FROM transportation_expenses te
+  JOIN transportation t
+    ON t.id = te.transportation_id
+  LEFT JOIN customers_tbl c
+    ON c.id = te.customer_id
+  LEFT JOIN market_2 m
+    ON m.id = te.market
+  LEFT JOIN `transportation_animals` ta
+    ON ta.transportation_id = t.id
+  WHERE te.transportation_id = :id
+  ORDER BY te.market
+");
 $stmt->execute(['id' => $transport_id]);
 $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -483,6 +507,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <th>#</th>
                     <th>Names</th>
                     <th>Total Animal</th>
+                    <th>Animal Type</th>
                     <th>Death</th>
                     <th>Surviving</th>
                     <th>Expected Amount</th>
@@ -533,7 +558,8 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                             ];
                         }
 
-                        $expectedAmount = $row['amount_per_animal'] * $row['surviving_animal'];
+                        // $expectedAmount = $row['amount_per_animal'] * $row['surviving_animal']; old
+                        $expectedAmount = $row['animalPrice'] * $row['surviving_animal'];
                         $rowBalance = $expectedAmount - $row['total'];
 
                         $nameSummary[$name]['count']++;
@@ -552,6 +578,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   <tr style="background:#ffeeba; font-weight:bold;" data-market-group="<?= htmlspecialchars($previousMarket, ENT_QUOTES) ?>">
                     <td colspan="2">Subtotal (<?= $previousMarket ?>)</td>
                     <td><?= $marketAnimals ?></td>
+                    <td></td>
                     <td><?= $marketDeath ?></td>
                     <td><?= $marketSurviving ?></td>
                     <td>₦<?= number_format($marketExpected) ?></td>
@@ -561,6 +588,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td>₦<?= number_format($marketPaid) ?></td>
                     <td>₦<?= number_format($marketBalance) ?></td>
                     <td></td>
+                    
                   </tr>
 
                   <?php
@@ -572,9 +600,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     if ($previousMarket !== $row['name']):
                   ?>
                   <tr class="table-dark text-primary">
-                    <td colspan="12"><strong>
+                    <td colspan="13"><strong>
                         <button type="button" class="btn btn-dark btn-sm printGroupBtn no-print" onclick="printMarketSection('<?= htmlspecialchars($row['name'] ?? 'No Market', ENT_QUOTES) ?>')">Print</button>
-                        Market: <?= $row['name'] ?? 'No Market' ?>
+                       Market: <?= $row['name'] ?? 'No Market' ?>
                       </strong>
                     </td>
                   </tr>
@@ -612,6 +640,15 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td><?= $i + 1 ?></td>
                     <td><?= $row['customer_name'] ?></td>
                     <td><?= $row['total_animal'] ?></td>
+                    
+                    <td>
+                      <?php
+                        $type = $db->conn->prepare("SELECT * FROM `department_tbl` WHERE deptID = :id");
+                        $type->execute(['id' => $row['animal_id']]);
+                        $animalType = $type->fetch(PDO::FETCH_ASSOC);
+                      ?>
+                      <?= $animalType ? htmlspecialchars($animalType['Department']) : 'Unknown' ?>
+                    </td>
                     <td><?= $row['death_animal'] ?></td>
                     <td><?= $row['surviving_animal'] ?></td>
                     <td><strong class="text-danger"><?= number_format($expectedAmount) ?></strong></td>
@@ -657,7 +694,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   <?php endforeach; ?>
 
                   <tr style="background:#ffeeba; font-weight:bold;" data-market-group="<?= htmlspecialchars($previousMarket ?? '', ENT_QUOTES) ?>">
-                    <td colspan="2">Subtotal (<?= $previousMarket ?>)</td>
+                    <td colspan="2">111Subtotal (<?= $previousMarket ?>)</td>
                     <td><?= $marketAnimals ?></td>
                     <td><?= $marketDeath ?></td>
                     <td><?= $marketSurviving ?></td>
@@ -667,6 +704,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td>₦<?= number_format($marketThird) ?></td>
                     <td>₦<?= number_format($marketPaid) ?></td>
                     <td>₦<?= number_format($marketBalance) ?></td>
+                    <td></td>
                     <td></td>
                   </tr>
                 </tbody>
@@ -684,25 +722,24 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td>₦<?= number_format($totalPaid) ?></td>
                     <td>₦<?= number_format($newBal) ?></td>
                     <td></td>
+                    <td></td>
                   </tr>
 
                   <tr>
-                    <td colspan="12">&nbsp;</td>
+                    <td colspan="13">&nbsp;</td>
                   </tr>
                   <tr class="bg-primary text-white">
-                    <td colspan="12"><strong>Duplicate Names Details (Across Markets)</strong></td>
+                    <td colspan="13"><strong>Duplicate Names Details (Across Markets)</strong></td>
                   </tr>
 
                   <?php foreach ($nameRecords as $name => $rows): ?>
                   <?php if (count($rows) > 1): ?>
                   
                   <tr class="bg-secondary text-white" data-duplicate-group="<?= htmlspecialchars($name, ENT_QUOTES) ?>">
-                    <td colspan="12">
-                     
+                    <td colspan="13">
                       <button type="button" class="btn btn-dark btn-sm printDuplicate no-print" onclick="printDuplicateSection('<?= htmlspecialchars($name, ENT_QUOTES) ?>')">Print</button>
                     </td>
                   </tr>
-
                   <?php
                     $tAnimal = $tDeath = $tSurviving = 0;
                     $tExpected = $tFirst = $tSecond = $tThird = $tPaid = $tBalance = 0;
@@ -744,11 +781,20 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       <?php endif; ?>
                     </td>
                     <td></td>
+                    <td></td>
                   </tr>
                   <?php endforeach; ?>
 
                   <tr style="background:#e2e3e5; font-weight:bold; color:red" data-duplicate-group="<?= htmlspecialchars($name, ENT_QUOTES) ?>">
-                    <td colspan="2">Total (<?= $name ?>)</td>
+                    <td colspan="2">
+                      Total (<?= $name ?>)
+                      <?php
+                        $sqlc = $db->conn->prepare("SELECT * FROM `customers_tbl` WHERE id = :id");
+                        $sqlc->execute(['id' => $name]);
+                        $customer = $sqlc->fetch(PDO::FETCH_ASSOC);
+                        echo $customer ? ' - ' . htmlspecialchars($customer['fullname']) : '';
+                      ?>
+                    </td>
                     <td><?= $tAnimal ?></td>
                     <td><?= $tDeath ?></td>
                     <td><?= $tSurviving ?></td>
@@ -767,10 +813,11 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       <?php endif; ?>
                     </td>
                     <td></td>
+                    <td></td>
                   </tr>
 
                   <tr>
-                    <td colspan="12">&nbsp;</td>
+                    <td colspan="13">&nbsp;</td>
                   </tr>
 
                   <?php endif; ?>
