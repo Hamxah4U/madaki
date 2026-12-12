@@ -20,8 +20,7 @@ $transport_id = (int)$_GET['id'];
   LEFT JOIN market_2 m ON m.id = te.market
   -- LEFT JOIN `transportation_animals` ta ON ta.transportation_id = t.id 
   WHERE transportation_id = :id ORDER BY market"); */
-$stmt = $db->conn->prepare("
-  SELECT
+$stmt = $db->conn->prepare("SELECT
     te.*,
     m.name,
     t.amount_per_animal,
@@ -38,6 +37,7 @@ $stmt = $db->conn->prepare("
     ON m.id = te.market
   LEFT JOIN `transportation_animals` ta
     ON ta.transportation_id = t.id
+    AND ta.animal_id = te.animal_id
   WHERE te.transportation_id = :id
   ORDER BY te.market
 ");
@@ -640,7 +640,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td><?= $i + 1 ?></td>
                     <td><?= $row['customer_name'] ?></td>
                     <td><?= $row['total_animal'] ?></td>
-                    
                     <td>
                       <?php
                         $type = $db->conn->prepare("SELECT * FROM `department_tbl` WHERE deptID = :id");
@@ -676,9 +675,8 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                         Receipt
                       </button>
                       <button class="btn btn-sm btn-success" onclick="shareOnWhatsApp('<?= $row['id'] ?>', '<?= $transport_id ?>', '<?= htmlspecialchars($row['customer_phone'] ?? $row['phone']) ?>', '<?= htmlspecialchars($row['customer_name'] ?? $row['fullname']) ?>', '<?= receipt_token((int)$row['id'], (int)$transport_id) ?>')">
-                          <i class="fab fa-whatsapp"></i> WhatsApp_
+                          <i class="fab fa-whatsapp"></i> WhatsApp
                       </button>
-
                       <?php if($row['status_id'] == 1 && $_SESSION['role'] == 'Agent') : ?>
                       <a href="?id=<?= $transport_id ?>&edit=<?= $row['id'] ?>" class="btn btn-sm btn-primary">Receive Money</a>
                       <?php elseif($_SESSION['role'] == 'Admin') : ?>
@@ -694,8 +692,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   <?php endforeach; ?>
 
                   <tr style="background:#ffeeba; font-weight:bold;" data-market-group="<?= htmlspecialchars($previousMarket ?? '', ENT_QUOTES) ?>">
-                    <td colspan="2">111Subtotal (<?= $previousMarket ?>)</td>
+                    <td colspan="2">Subtotal (<?= $previousMarket ?>)</td>
                     <td><?= $marketAnimals ?></td>
+                    <th></th>
                     <td><?= $marketDeath ?></td>
                     <td><?= $marketSurviving ?></td>
                     <td><?= number_format($marketExpected) ?></td>
@@ -705,7 +704,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td>₦<?= number_format($marketPaid) ?></td>
                     <td>₦<?= number_format($marketBalance) ?></td>
                     <td></td>
-                    <td></td>
                   </tr>
                 </tbody>
 
@@ -713,6 +711,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   <tr style="background:#f1f1f1; font-weight:bold; color:red; font-size: 20px; font-weight: bold; font-family: Arial, sans-serif;">
                     <td colspan="2"><strong>TOTAL</strong></td>
                     <td><?= $total_animal ?></td>
+                    <td></td>
                     <td><?= $totalDeath ?></td>
                     <td><?= $totalSurviving ?></td>
                     <td>₦<?= number_format($totalExpectedAmount, 2) ?></td>
@@ -721,7 +720,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td>₦<?= number_format($totalThird) ?></td>
                     <td>₦<?= number_format($totalPaid) ?></td>
                     <td>₦<?= number_format($newBal) ?></td>
-                    <td></td>
                     <td></td>
                   </tr>
 
@@ -746,7 +744,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   ?>
 
                   <?php foreach ($rows as $i => $row):
-                        $expected = $row['amount_per_animal'] * $row['surviving_animal'];
+                        $expected = $row['animalPrice'] * $row['surviving_animal'];
                         $balance = $expected - $row['total'];
 
                         $tAnimal += $row['total_animal'];
@@ -764,6 +762,14 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td><?= $i + 1 ?></td>
                     <td><?= $row['name'] ?> (Market)</td>
                     <td><?= $row['total_animal'] ?></td>
+                    <td>
+                      <?php
+                        $type = $db->conn->prepare("SELECT * FROM `department_tbl` WHERE deptID = :id");
+                        $type->execute(['id' => $row['animal_id']]);
+                        $animalType = $type->fetch(PDO::FETCH_ASSOC);
+                      ?>
+                      <?= $animalType ? htmlspecialchars($animalType['Department']) : 'Unknown' ?>
+                    </td>
                     <td><?= $row['death_animal'] ?></td>
                     <td><?= $row['surviving_animal'] ?></td>
                     <td><?= number_format($expected) ?></td>
@@ -781,7 +787,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       <?php endif; ?>
                     </td>
                     <td></td>
-                    <td></td>
                   </tr>
                   <?php endforeach; ?>
 
@@ -796,6 +801,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       ?>
                     </td>
                     <td><?= $tAnimal ?></td>
+                    <td></td>
                     <td><?= $tDeath ?></td>
                     <td><?= $tSurviving ?></td>
                     <td>₦<?= number_format($tExpected) ?></td>
@@ -813,7 +819,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       <?php endif; ?>
                     </td>
                     <td></td>
-                    <td></td>
+                    
                   </tr>
 
                   <tr>
