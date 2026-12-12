@@ -1,4 +1,1 @@
-<?php
-    
-    require 'views/transportation.view.php'
-?>
+<?php require 'views/transportation.view.php'?>
