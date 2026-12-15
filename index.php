@@ -82,6 +82,13 @@ $routes = [
     '/manage-customers' => 'controllers/managecustomers.php',
     '/manage-expenses' => 'controllers/manageexpenses.php',
     '/old-transportation' => 'controllers/oldtransportation.php',
+    '/inactive-customers' => 'controllers/inactivecustomers.php',
+
+
+
+
+
+
 
 
     

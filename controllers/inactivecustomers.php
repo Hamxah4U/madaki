@@ -1,0 +1,1 @@
+<?php require 'views/inactive_customers.view.php' ?>
