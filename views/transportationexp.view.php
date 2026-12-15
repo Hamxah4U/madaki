@@ -27,8 +27,9 @@ $stmt = $db->conn->prepare("SELECT
     c.fullname AS customer_name,
     c.phone AS customer_phone,
     ta.price AS animalPrice,
-    status_id
+    status_id, m3.name AS m3name
   FROM transportation_expenses te
+  LEFT JOIN market_3 m3 ON m3.id = te.market_kudu
   JOIN transportation t
     ON t.id = te.transportation_id
   LEFT JOIN customers_tbl c
@@ -145,19 +146,21 @@ if (isset($_POST['save'])) {
                 second_payment = :second_payment,
                 third_payment = :third_payment,
                 market = :market,
+                market_kudu = :market_kudu,
                 animal_id = :animal_id,
                 animal_price = :animal_price
                 WHERE id = :id");
 
         $stmt->execute([
             'fullname'       => $_POST['fullname'][0],
-            'customer_id'    => $_POST['fullname'][0], // Assuming the customer ID is the same as the fullname for this example
+            'customer_id'    => $_POST['fullname'][0], 
             'total_animal'   => $_POST['total_animal'][0],
             'death_animal'   => $_POST['death_animal'][0],
             'first_payment'  => $_POST['first_payment'][0],
             'second_payment' => $_POST['second_payment'][0],
             'third_payment'  => $_POST['third_payment'][0],
             'market'         => $_POST['market'][0],
+            'market_kudu' => !empty($_POST['market_kudu'][0]) ? (int)$_POST['market_kudu'][0] : null,
             'animal_id'      => $animalId,
             'animal_price'   => $getAnimalPrice($animalId),
             'id'             => $_POST['edit_id'],
@@ -167,9 +170,9 @@ if (isset($_POST['save'])) {
     } else {
         // INSERT (one or many rows)
         $stmt = $db->conn->prepare("INSERT INTO transportation_expenses
-                (total_animal, transportation_id, fullname, death_animal, first_payment, second_payment, third_payment, market, customer_id, animal_id, animal_price)
+                (total_animal, transportation_id, fullname, death_animal, first_payment, second_payment, third_payment, market, market_kudu, customer_id, animal_id, animal_price)
                 VALUES
-                (:total_animal, :tid, :fullname, :death, :first, :second, :third, :market, :customer_id, :animal_id, :animal_price)");
+                (:total_animal, :tid, :fullname, :death, :first, :second, :third, :market, :market_kudu, :customer_id, :animal_id, :animal_price)");
 
         foreach ($_POST['fullname'] as $key => $name) {
             if (empty($name)) continue;
@@ -185,6 +188,7 @@ if (isset($_POST['save'])) {
                 'second'       => $_POST['second_payment'][$key] ?? null,
                 'third'        => $_POST['third_payment'][$key] ?? null,
                 'market'       => $_POST['market'][$key] ?? null,
+                'market_kudu' => !empty($_POST['market_kudu'][$key]) ? (int)$_POST['market_kudu'][$key] : null,
                 'customer_id'  => $name,
                 'animal_id'    => $animalId,
                 'animal_price' => $getAnimalPrice($animalId),
@@ -294,6 +298,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <th>#</th>
                     <th>Full Name</th>
                     <th>Market</th>
+                    <th>Market 2</th>
                     <th>Animal</th>
                     <th>No. of Animal</th>
                     <th>Death</th>
@@ -334,6 +339,18 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                         <option value="<?= $market2['id'] ?>" <?= ($editData['market'] ?? '') == $market2['id'] ? 'selected' : '' ?>>
                           <?= htmlspecialchars($market2['name']) ?>
                         </option>
+                        <?php endforeach ?>
+                      </select>
+                    </td>
+                    <td>
+                      <select name="market_kudu[]" class="form-control select-market" required>
+                        <option value="">--select--</option>
+                          <?php
+                            $markets3 = $db->query("SELECT * FROM `market_3` WHERE `status` = 'active' ORDER BY `name`")->fetchAll(PDO::FETCH_ASSOC);
+                           foreach ($markets3 as $m): ?>
+                          <option value="<?= $m['id'] ?>" <?= ($editData['market_kudu'] ?? '') == $m['id'] ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($m['name']) ?>
+                          </option>
                         <?php endforeach ?>
                       </select>
                     </td>
@@ -508,6 +525,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <th>Names</th>
                     <th>Total Animal</th>
                     <th>Animal Type</th>
+                    <th>Market kudu</th> 
                     <th>Death</th>
                     <th>Surviving</th>
                     <th>Expected Amount</th>
@@ -587,7 +605,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td>₦<?= number_format($marketThird) ?></td>
                     <td>₦<?= number_format($marketPaid) ?></td>
                     <td>₦<?= number_format($marketBalance) ?></td>
-                    <td></td>
+                    <td colspan="2"></td>
                     
                   </tr>
 
@@ -600,7 +618,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     if ($previousMarket !== $row['name']):
                   ?>
                   <tr class="table-dark text-primary">
-                    <td colspan="13"><strong>
+                    <td colspan="14"><strong>
                         <button type="button" class="btn btn-dark btn-sm printGroupBtn no-print" onclick="printMarketSection('<?= htmlspecialchars($row['name'] ?? 'No Market', ENT_QUOTES) ?>')">Print</button>
                        Market: <?= $row['name'] ?? 'No Market' ?>
                       </strong>
@@ -648,6 +666,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       ?>
                       <?= $animalType ? htmlspecialchars($animalType['Department']) : 'Unknown' ?>
                     </td>
+                    <td><?= $row['m3name'] ?></td>
                     <td><?= $row['death_animal'] ?></td>
                     <td><?= $row['surviving_animal'] ?></td>
                     <td><strong class="text-danger"><?= number_format($expectedAmount) ?></strong></td>
@@ -695,6 +714,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td colspan="2">Subtotal (<?= $previousMarket ?>)</td>
                     <td><?= $marketAnimals ?></td>
                     <th></th>
+                    <th></th>
                     <td><?= $marketDeath ?></td>
                     <td><?= $marketSurviving ?></td>
                     <td><?= number_format($marketExpected) ?></td>
@@ -712,6 +732,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td colspan="2"><strong>TOTAL</strong></td>
                     <td><?= $total_animal ?></td>
                     <td></td>
+                    <td></td>
                     <td><?= $totalDeath ?></td>
                     <td><?= $totalSurviving ?></td>
                     <td>₦<?= number_format($totalExpectedAmount, 2) ?></td>
@@ -724,17 +745,17 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   </tr>
 
                   <tr>
-                    <td colspan="13">&nbsp;</td>
+                    <td colspan="14">&nbsp;</td>
                   </tr>
                   <tr class="bg-primary text-white">
-                    <td colspan="13"><strong>Duplicate Names Details (Across Markets)</strong></td>
+                    <td colspan="14"><strong>Duplicate Names Details (Across Markets)</strong></td>
                   </tr>
 
                   <?php foreach ($nameRecords as $name => $rows): ?>
                   <?php if (count($rows) > 1): ?>
                   
                   <tr class="bg-secondary text-white" data-duplicate-group="<?= htmlspecialchars($name, ENT_QUOTES) ?>">
-                    <td colspan="13">
+                    <td colspan="14">
                       <button type="button" class="btn btn-dark btn-sm printDuplicate no-print" onclick="printDuplicateSection('<?= htmlspecialchars($name, ENT_QUOTES) ?>')">Print</button>
                     </td>
                   </tr>
@@ -786,7 +807,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       <span class="text-primary">Cleared</span>
                       <?php endif; ?>
                     </td>
-                    <td></td>
+                    <td colspan="2"></td>
                   </tr>
                   <?php endforeach; ?>
 
@@ -818,12 +839,12 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       <span class="text-primary">Cleared</span>
                       <?php endif; ?>
                     </td>
-                    <td></td>
+                    <td colspan="2"></td>
                     
                   </tr>
 
                   <tr>
-                    <td colspan="13">&nbsp;</td>
+                    <td colspan="14">&nbsp;</td>
                   </tr>
 
                   <?php endif; ?>
@@ -1647,6 +1668,18 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <?php endforeach; ?>
                   </select>
               </td>
+
+              <td>
+                <select name="market_kudu[]" class="form-control select-market">
+                  <option value="">--select--</option>
+                  <?php 
+                  $markets3 = $db->query("SELECT * FROM `market_3` WHERE `status` = 'active' ORDER BY `name`")->fetchAll(PDO::FETCH_ASSOC);
+                  foreach ($markets3 as $m): ?>
+                  <option value="<?= $m['id'] ?>"><?= htmlspecialchars($m['name']) ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </td>
+
               <td>
                   <select name="animal[]" class="form-control animal-select w-100"><?= $animalOptions ?></select>
                   <input type="text" name="animal_tp_cost[]" class="form-control animal-text w-100 mt-1" placeholder="Price (₦)" readonly>
