@@ -11,15 +11,6 @@ if (!isset($_GET['id']) || empty($_GET['id'])) {
 
 $transport_id = (int)$_GET['id'];
 
-/* $stmt = $db->conn->prepare("SELECT te.*, m.name, status_id, t.amount_per_animal, c.fullname
-  AS customer_name, c.phone
-  AS customer_phone, c.phone
-  FROM transportation_expenses te
-  JOIN transportation t ON t.id = te.transportation_id
-  LEFT JOIN customers_tbl c ON c.id = te.customer_id
-  LEFT JOIN market_2 m ON m.id = te.market
-  -- LEFT JOIN `transportation_animals` ta ON ta.transportation_id = t.id 
-  WHERE transportation_id = :id ORDER BY market"); */
 $stmt = $db->conn->prepare("SELECT
     te.*,
     m.name,
@@ -113,6 +104,10 @@ foreach ($driverAnimals as $a) {
   );
 }
 
+// Market lists (loaded once, reused in the first row and the "Add Person" template)
+$markets2 = $db->query("SELECT * FROM `market_2` ORDER BY `name`")->fetchAll(PDO::FETCH_ASSOC);
+$markets3 = $db->query("SELECT * FROM `market_3` WHERE `status` = 'active' ORDER BY `name`")->fetchAll(PDO::FETCH_ASSOC);
+
 $isAgent = ($_SESSION['role'] == 'Agent');
 $ro = ($_SESSION['role'] == 'Agent') ? 'readonly' : '';
 
@@ -160,7 +155,7 @@ if (isset($_POST['save'])) {
             'second_payment' => $_POST['second_payment'][0],
             'third_payment'  => $_POST['third_payment'][0],
             'market'         => $_POST['market'][0],
-            'market_kudu' => !empty($_POST['market_kudu'][0]) ? (int)$_POST['market_kudu'][0] : null,
+            'market_kudu'    => !empty($_POST['market_kudu'][0]) ? (int)$_POST['market_kudu'][0] : null,
             'animal_id'      => $animalId,
             'animal_price'   => $getAnimalPrice($animalId),
             'id'             => $_POST['edit_id'],
@@ -188,7 +183,7 @@ if (isset($_POST['save'])) {
                 'second'       => $_POST['second_payment'][$key] ?? null,
                 'third'        => $_POST['third_payment'][$key] ?? null,
                 'market'       => $_POST['market'][$key] ?? null,
-                'market_kudu' => !empty($_POST['market_kudu'][$key]) ? (int)$_POST['market_kudu'][$key] : null,
+                'market_kudu'  => !empty($_POST['market_kudu'][$key]) ? (int)$_POST['market_kudu'][$key] : null,
                 'customer_id'  => $name,
                 'animal_id'    => $animalId,
                 'animal_price' => $getAnimalPrice($animalId),
@@ -314,7 +309,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   <tr>
                     <td>1</td>
                     <td>
-                      <!-- <input type="text" name="fullname[]" class="form-control" value="<?php // $editData['fullname'] ?? '' ?>" <?php // $ro ?> required> -->
                       <input type="text" class="form-control" hidden>
                       <select name="fullname[]" class="form-control select-customers" required <?= $ro ?> >
                          <option value="">--select--</option>
@@ -327,15 +321,14 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                             </option>
                           <?php endforeach ?>
                       </select>
+                      <?php if ($_SESSION['role'] == 'Admin'): ?>
+                      <button type="button" class="btn btn-sm btn-outline-success mt-1 quickAddCustomerBtn">+ New customer</button>
+                      <?php endif ?>
                     </td>
                     <td>
                       <select name="market[]" class="form-control select-market" required>
                         <option value="">--select--</option>
-                          <?php
-                            $stmt = $db->query('SELECT * FROM `market_2` ORDER BY `name` ');
-                            $markets2 = $stmt->fetchAll(PDO::FETCH_ASSOC);
-                            foreach ($markets2 as $market2): 
-                          ?>
+                        <?php foreach ($markets2 as $market2): ?>
                         <option value="<?= $market2['id'] ?>" <?= ($editData['market'] ?? '') == $market2['id'] ? 'selected' : '' ?>>
                           <?= htmlspecialchars($market2['name']) ?>
                         </option>
@@ -343,14 +336,12 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       </select>
                     </td>
                     <td>
-                      <select name="market_kudu[]" class="form-control select-market" required>
+                      <select name="market_kudu[]" class="form-control select-market">
                         <option value="">--select--</option>
-                          <?php
-                            $markets3 = $db->query("SELECT * FROM `market_3` WHERE `status` = 'active' ORDER BY `name`")->fetchAll(PDO::FETCH_ASSOC);
-                           foreach ($markets3 as $m): ?>
-                          <option value="<?= $m['id'] ?>" <?= ($editData['market_kudu'] ?? '') == $m['id'] ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($m['name']) ?>
-                          </option>
+                        <?php foreach ($markets3 as $m): ?>
+                        <option value="<?= $m['id'] ?>" <?= ($editData['market_kudu'] ?? '') == $m['id'] ? 'selected' : '' ?>>
+                          <?= htmlspecialchars($m['name']) ?>
+                        </option>
                         <?php endforeach ?>
                       </select>
                     </td>
@@ -576,7 +567,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                             ];
                         }
 
-                        // $expectedAmount = $row['amount_per_animal'] * $row['surviving_animal']; old
                         $expectedAmount = $row['animalPrice'] * $row['surviving_animal'];
                         $rowBalance = $expectedAmount - $row['total'];
 
@@ -597,6 +587,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td colspan="2">Subtotal (<?= $previousMarket ?>)</td>
                     <td><?= $marketAnimals ?></td>
                     <td></td>
+                    <td></td>
                     <td><?= $marketDeath ?></td>
                     <td><?= $marketSurviving ?></td>
                     <td>₦<?= number_format($marketExpected) ?></td>
@@ -605,8 +596,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                     <td>₦<?= number_format($marketThird) ?></td>
                     <td>₦<?= number_format($marketPaid) ?></td>
                     <td>₦<?= number_format($marketBalance) ?></td>
-                    <td colspan="2"></td>
-                    
+                    <td></td>
                   </tr>
 
                   <?php
@@ -666,7 +656,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       ?>
                       <?= $animalType ? htmlspecialchars($animalType['Department']) : 'Unknown' ?>
                     </td>
-                    <td><?= $row['m3name'] ?></td>
+                    <td><?= htmlspecialchars($row['m3name'] ?? '') ?></td>
                     <td><?= $row['death_animal'] ?></td>
                     <td><?= $row['surviving_animal'] ?></td>
                     <td><strong class="text-danger"><?= number_format($expectedAmount) ?></strong></td>
@@ -713,8 +703,8 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   <tr style="background:#ffeeba; font-weight:bold;" data-market-group="<?= htmlspecialchars($previousMarket ?? '', ENT_QUOTES) ?>">
                     <td colspan="2">Subtotal (<?= $previousMarket ?>)</td>
                     <td><?= $marketAnimals ?></td>
-                    <th></th>
-                    <th></th>
+                    <td></td>
+                    <td></td>
                     <td><?= $marketDeath ?></td>
                     <td><?= $marketSurviving ?></td>
                     <td><?= number_format($marketExpected) ?></td>
@@ -791,6 +781,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       ?>
                       <?= $animalType ? htmlspecialchars($animalType['Department']) : 'Unknown' ?>
                     </td>
+                    <td><?= htmlspecialchars($row['m3name'] ?? '') ?></td>
                     <td><?= $row['death_animal'] ?></td>
                     <td><?= $row['surviving_animal'] ?></td>
                     <td><?= number_format($expected) ?></td>
@@ -807,7 +798,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       <span class="text-primary">Cleared</span>
                       <?php endif; ?>
                     </td>
-                    <td colspan="2"></td>
+                    <td></td>
                   </tr>
                   <?php endforeach; ?>
 
@@ -822,6 +813,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       ?>
                     </td>
                     <td><?= $tAnimal ?></td>
+                    <td></td>
                     <td></td>
                     <td><?= $tDeath ?></td>
                     <td><?= $tSurviving ?></td>
@@ -839,8 +831,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                       <span class="text-primary">Cleared</span>
                       <?php endif; ?>
                     </td>
-                    <td colspan="2"></td>
-                    
+                    <td></td>
                   </tr>
 
                   <tr>
@@ -896,7 +887,8 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                         <td class="no-print">
                           <?php if ($_SESSION['role'] == 'Admin'): ?>
                           <a href="/delete-only-exp?id=<?= $row_exp['id'] ?>&tid=<?= $transport_id ?>" class="btn btn-sm btn-danger" onclick="return confirm('Delete this record?')">Delete</a>
-                          <button class="btn btn-info editExpenseBtn" data-toggle="modal" data-target="#modalUser" data-id="<?= $row_exp['id'] ?>" data-amount="<?= $row_exp['amount'] ?>" data-reason="<?= htmlspecialchars($row_exp['reason']) ?>">Edit</button>                          <?php endif ?>
+                          <button class="btn btn-info editExpenseBtn" data-toggle="modal" data-target="#modalUser" data-id="<?= $row_exp['id'] ?>" data-amount="<?= $row_exp['amount'] ?>" data-reason="<?= htmlspecialchars($row_exp['reason']) ?>">Edit</button>
+                          <?php endif ?>
                         </td>
                       </tr>
                       <?php endforeach ?>
@@ -923,7 +915,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                         </th>
                       </tr>
                       <?php endif ?>
-                      <!-- <button class="btn btn-dark no-print" onclick="other_expenses('other_expenses')">Print</button> -->
                       <tr>
                         <th>#</th>
                         <th>Reason</th>
@@ -953,7 +944,8 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                         <td class="no-print">
                           <?php if ($_SESSION['role'] == 'Admin'): ?>
                           <a href="/delete-other-expenses?id=<?= $row_exp['id'] ?>&tid=<?= $transport_id ?>" class="btn btn-sm btn-danger no-print" onclick="return confirm('Delete this record?')">Delete</a>
-                          <button class="btn btn-info editOtherExpenseBtn" data-toggle="modal" data-target="#modelOtherExpenses" data-id="<?= $row_exp['id'] ?>" data-amount="<?= $row_exp['amount'] ?>" data-reason="<?= htmlspecialchars($row_exp['reason']) ?>">Edit</button>                          <?php endif ?>
+                          <button class="btn btn-info editOtherExpenseBtn" data-toggle="modal" data-target="#modelOtherExpenses" data-id="<?= $row_exp['id'] ?>" data-amount="<?= $row_exp['amount'] ?>" data-reason="<?= htmlspecialchars($row_exp['reason']) ?>">Edit</button>
+                          <?php endif ?>
                         </td>
                       </tr>
                       <?php endforeach ?>
@@ -1127,7 +1119,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 
           <div class="modal-header">
             <h5 class="modal-title">Payment Receipt</h5>
-            <!-- <button type="button" class="btn-close" data-bs-dismiss="modal"><span>&times;</span></button> -->
             <button type="button" class="close text-danger" data-dismiss="modal"><span>&times;</span></button>
           </div>
 
@@ -1137,6 +1128,38 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 
           <div class="modal-footer">
             <button onclick="printReceipt()" class="btn btn-primary">Print and share receipt</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<!-- Quick add customer modal -->
+    <div class="modal fade" id="quickCustomerModal" tabindex="-1" role="dialog" aria-hidden="true">
+      <div class="modal-dialog" role="document">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title text-primary"><strong>Add New Customer</strong></h5>
+            <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+              <span aria-hidden="true" class="text-danger"><strong>&times;</strong></span>
+            </button>
+          </div>
+          <div class="modal-body">
+            <form id="quickCustomerForm">
+              <div class="form-group">
+                <label>Fullname</label>
+                <input type="text" id="qc_name" name="fname" class="form-control" required>
+              </div>
+              <div class="form-group">
+                <label>Phone</label>
+                <input type="number" id="qc_phone" name="phone" class="form-control">
+                <small class="text-danger" id="qc_errorPhone"></small>
+              </div>
+              <div class="form-group">
+                <label>Address</label>
+                <textarea id="qc_address" name="address" class="form-control"></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary" id="qc_saveBtn"><strong>Save &amp; Select</strong></button>
+            </form>
           </div>
         </div>
       </div>
@@ -1294,7 +1317,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 
               <div class="form-group">
                 <label for="my-input">Reason</label>
-                <!-- <textarea name="reason" id="reason" class="form-control" rows="3"></textarea> -->
                  <select name="reason" id="reason" class="form-control" required>
                   <option value="">--Select Reason--</option>
                   <?php
@@ -1328,14 +1350,11 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
           <div class="modal-body">
               
             <form id="formUnit">
-              <!-- 1. Ensure unique id attributes are present -->
               <input type="text" name="id" id="other_edit_id" hidden>
               <input type="text" name="userID" id="userID" value="<?= $transport_id ?>" hidden>
               <input type="text" name="agent_id" id="" hidden>
               <input type="text" name="fstatus" id="fstatus" value="transp" hidden>
 
-              
-              <!-- 2. Add a hidden mode tracking input field -->
               <input type="hidden" name="mode" id="other_mode" value="add">
 
               <div class="form-group">
@@ -1357,11 +1376,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   <?php endforeach ?>
                 </select>
 
-                <!-- <textarea name="reason" id="other_reason_field" class="form-control" rows="3" required></textarea> -->
                 <small class="text-danger" id="errorReason"></small>
               </div>
               
-              <!-- 3. Changed ID from 'action-btn' to 'other-action-btn' -->
               <button type="submit" class="btn btn-primary" id="other-action-btn" data-mode='add'><strong>Save</strong></button>
             </form>
           </div>
@@ -1570,7 +1587,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
               data: formData,
               success: function(response) {
                   if (response.status) {
-                      // Success notifications via SweetAlert (matching your other views)
                       const Toast = Swal.mixin({
                           toast: true,
                           position: "top-end",
@@ -1604,11 +1620,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
           });
       });
 
-      // Event handler when you click your table/list "Edit" button
-      // It populates the inputs and flips the form mode seamlessly
       $(document).on('click', '.edit-diary-btn', function() {
           let diaryId = $(this).data('id');
-          let diaryText = $(this).data('reason'); // Adjust data-attributes to whatever you name them in your list row
+          let diaryText = $(this).data('reason');
 
           // Fill inputs
           $('#diary_id').val(diaryId);
@@ -1638,12 +1652,10 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
         $(this).closest('td').find('.animal-text').val(price !== undefined ? price : '');
       });
       
-      // 🔸 RESTORE DYNAMIC ADD PERSON ROWS LISTENERS 
+      // Dynamic "Add Person" rows
       $('#addRow').click(function() {
           rowCount++;
           
-          // 1. Create the new row as a jQuery object
-          // <td><input type="text" name="fullname[]" class="form-control" required></td>
           let $newRow = $(`
           <tr>
               <td>${rowCount}</td>
@@ -1654,11 +1666,14 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                 $stmtc = $db->query("SELECT * FROM `customers_tbl` WHERE `status` = 'active' ORDER BY `fullname` ");
                 $rowCs = $stmtc->fetchAll();
                 foreach($rowCs as $rowC) : ?>
-                  <option value="<?= $rowC['id'] ?>" <?= ($editData['fullname'] ?? '') == $rowC['id'] ? 'selected' : '' ?>>
+                  <option value="<?= $rowC['id'] ?>">
                     <?= htmlspecialchars($rowC['fullname']) ?>
                   </option>
                 <?php endforeach ?>
               </select>
+              <?php if ($_SESSION['role'] == 'Admin'): ?>
+              <button type="button" class="btn btn-sm btn-outline-success mt-1 quickAddCustomerBtn">+ New customer</button>
+              <?php endif ?>
               </td>
               <td>
                   <select name="market[]" class="form-control select-market" required>
@@ -1672,9 +1687,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
               <td>
                 <select name="market_kudu[]" class="form-control select-market">
                   <option value="">--select--</option>
-                  <?php 
-                  $markets3 = $db->query("SELECT * FROM `market_3` WHERE `status` = 'active' ORDER BY `name`")->fetchAll(PDO::FETCH_ASSOC);
-                  foreach ($markets3 as $m): ?>
+                  <?php foreach ($markets3 as $m): ?>
                   <option value="<?= $m['id'] ?>"><?= htmlspecialchars($m['name']) ?></option>
                   <?php endforeach; ?>
                 </select>
@@ -1694,10 +1707,8 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
               <td><button style="width: 32px;" type="button" class="btn btn-danger removeRow">X</button></td>
           </tr>`);
           
-          // 2. Append the new row to the table body
           $('#tableBody').append($newRow);
           
-          // 3. Find ONLY the select element in this specific new row and initialize Select2 on it
           initSelect2($newRow.find('.select-market')); 
           initSelect2($newRow.find('.select-customers')); 
 
@@ -1714,11 +1725,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 
   // 🔸 HANDLE PRINTING FOR UNIQUE DUPLICATE NAMES
   function printDuplicateSection(customerName) {
-      // 1. Extract the table header
       let headerRow = document.querySelector("#printGroupMarket thead") || document.querySelector("table thead");
       let tableHeader = headerRow ? headerRow.innerHTML : "";
       
-      // 2. Extract rows matching the specific duplicate customer group
       let rowsHtml = "";
       let matchingRows = document.querySelectorAll(`tr[data-duplicate-group="${customerName}"]`);
       
@@ -1726,16 +1735,13 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
           rowsHtml += row.outerHTML;
       });
 
-      // Fallback if no matching data is found
       if (!rowsHtml) {
           alert("Could not extract printable data matching: " + customerName);
           return;
       }
 
-      // 3. Extract the top header content if it exists
       let headArea = document.getElementById("headArea") ? document.getElementById("headArea").innerHTML : "";
 
-      // 4. Wrap the data into a structured layout  /*${headArea}*/
       let fullContent = `
           <div class="print-header">
              <center><h1>BASHIR MADAKI TRANSPORTATION  RECEIPT</h1></center>
@@ -1765,7 +1771,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
           </table>
       `;
 
-      // 5. Open the print window using the reliable mobile approach
       var win = window.open('', '', 'width=900,height=650');
 
       win.document.write(`
@@ -1825,11 +1830,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 
   // 🔸 HANDLE PRINTING FOR MARKET GROUPS
   function printMarketSection(marketName) {
-      // 1. Extract the table header
       let headerRow = document.querySelector("#printGroupMarket thead") || document.querySelector("table thead");
       let tableHeader = headerRow ? headerRow.innerHTML : "";
       
-      // 2. Extract only the rows matching the specific market
       let rowsHtml = "";
       let matchingRows = document.querySelectorAll(`tr[data-market-group="${marketName}"]`);
       
@@ -1837,16 +1840,13 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
           rowsHtml += row.outerHTML;
       });
 
-      // Fallback if no data is found
       if (!rowsHtml) {
           alert("Could not extract printable data for market: " + marketName);
           return;
       }
 
-      // 3. Extract the top head area content if it exists
       let headArea = document.getElementById("headArea") ? document.getElementById("headArea").innerHTML : "";
 
-      // 4. Combine the extracted parts into a single structured table
       let fullContent = `
           <div class="print-header">
               ${headArea}
@@ -1862,7 +1862,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
           </table>
       `;
 
-      // 5. Open the print window using your preferred mobile-friendly approach
       var win = window.open('', '', 'width=900,height=650');
 
       win.document.write(`
@@ -1946,7 +1945,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 
   // Existing fallback global triggers
   function printDiv(divName) {
-      // 1. Grab the content of the full print area
       var content = document.getElementById(divName) ? document.getElementById(divName).innerHTML : "";
       
       if (!content) {
@@ -1954,7 +1952,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
           return;
       }
 
-      // 2. Open the clean pop-up window setup for mobile
       var win = window.open('', '', 'width=900,height=650');
 
       win.document.write(`
@@ -2013,7 +2010,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
   }
 
   function printHead(divName) {
-      // 1. Grab the content of the target area ('headArea')
       var content = document.getElementById(divName) ? document.getElementById(divName).innerHTML : "";
       
       if (!content) {
@@ -2021,7 +2017,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
           return;
       }
 
-      // 2. Open the clean window setup that works flawlessly on mobile browsers
       var win = window.open('', '', 'width=900,height=650');
 
       win.document.write(`
@@ -2148,11 +2143,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 
                         th {
                             background: #f2f2f2;
-                            /*text-align: center;*/
                         }
 
                         .print-header {
-                            /*text-align: center;*/
                             margin-bottom: 10px;
                         }
 
@@ -2208,11 +2201,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 
                         th {
                             background: #f2f2f2;
-                            /*text-align: center;*/
                         }
 
                         .print-header {
-                            /*text-align: center;*/
                             margin-bottom: 10px;
                         }
 
@@ -2268,11 +2259,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 
                         th {
                             background: #f2f2f2;
-                            /*text-align: center;*/
                         }
 
                         .print-header {
-                            /*text-align: center;*/
                             margin-bottom: 10px;
                         }
 
@@ -2328,11 +2317,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 
                         th {
                             background: #f2f2f2;
-                            /*text-align: center;*/
                         }
 
                         .print-header {
-                            /*text-align: center;*/
                             margin-bottom: 10px;
                         }
 
@@ -2388,11 +2375,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 
                         th {
                             background: #f2f2f2;
-                            /*text-align: center;*/
                         }
 
                         .print-header {
-                            /*text-align: center;*/
                             margin-bottom: 10px;
                         }
 
@@ -2443,7 +2428,7 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
         $.ajax({
           url: 'model/other_exp.form.php',
           dataType: 'JSON',
-          data: $(this).serialize(), // Will now naturally include mode and custom IDs
+          data: $(this).serialize(),
           type: 'POST',
           success: function(response) {
               if (response.status) {
@@ -2497,11 +2482,9 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
   $('#userForm').on('submit', function(e) {
       e.preventDefault();
       const mode = $('#action-btn').data('mode');
-      // const mode = $('#action-btn').data('mode');
       $.ajax({
       url: 'model/expenses.form.php',
       dataType: 'JSON',
-      // data: $(this).serialize(),
       data: $(this).serialize() + '&mode=' + mode,
       type: 'POST',
       success: function(response) {
@@ -2528,7 +2511,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
               location.reload(); // refresh page
           });
 
-          // $('#usersTable').DataTable().ajax.reload();
           $('#modalUser').modal('hide');
           resetForm();
           }
@@ -2612,7 +2594,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                 $('#modelotherComment').modal('hide');
                 resetForm();
             } else {
-                // alert('Failed to add expense. Please check your input.');
                 $('#errorReason').text(response.errors.reason || '');
                 $('#errorComment')
             }
@@ -2645,12 +2626,10 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
           let amount = $(this).data('amount');
           let reason = $(this).data('reason');
 
-          // Update target input values using the uniquely targeted selectors
           $('#modelOtherExpenses #other_edit_id').val(id);
           $('#modelOtherExpenses #other_amount_field').val(amount);
           $('#modelOtherExpenses #other_reason_field').val(reason);
           
-          // Set our hidden form variable mode to edit
           $('#modelOtherExpenses #other_mode').val('edit');
 
           $('#modelOtherExpenses #other-action-btn')
@@ -2687,7 +2666,6 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                 $('#modelComment').modal('hide');
                 resetForm();
             } else {
-                // alert('Failed to add expense. Please check your input.');
                 $('#errorReason').text(response.errors.reason || '');
             }
             },
@@ -2696,5 +2674,71 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
             }
         });
         });
-        // });
+</script>
+
+<!-- Quick add customer (no page reload) -->
+<script>
+$(document).ready(function () {
+  let $targetSelect = null;      // the dropdown that opened the modal
+  window.quickCustomers = [];    // remembers new customers for rows added later
+
+  $(document).on('click', '.quickAddCustomerBtn', function () {
+    $targetSelect = $(this).closest('td').find('select.select-customers');
+    $('#quickCustomerForm')[0].reset();
+    $('#qc_errorPhone').text('');
+    $('#quickCustomerModal').modal('show');
+  });
+
+  $('#quickCustomerForm').on('submit', function (e) {
+    e.preventDefault();
+    $('#qc_errorPhone').text('');
+    $('#qc_saveBtn').prop('disabled', true);
+
+    $.ajax({
+      url: 'model/customer_actions.php',
+      type: 'POST',
+      dataType: 'json',
+      data: $(this).serialize() + '&action=add&email=',
+      success: function (res) {
+        if (res.status === 'success') {
+          window.quickCustomers.push({ id: res.id, name: res.fullname });
+
+          // add the new customer to every customer dropdown on the page
+          $('select.select-customers').each(function () {
+            const isTarget = $targetSelect && this === $targetSelect[0];
+            const opt = new Option(res.fullname, res.id, isTarget, isTarget);
+            $(this).append(opt).trigger('change');
+          });
+
+          $('#quickCustomerModal').modal('hide');
+          Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1500 })
+              .fire({ icon: 'success', title: 'Customer added and selected' });
+        } else if (res.field === 'phone') {
+          $('#qc_errorPhone').text(res.message);
+        } else {
+          Swal.fire({ icon: 'error', title: 'Failed', text: res.message });
+        }
+      },
+      error: function (xhr) {
+        console.log(xhr.responseText);
+        Swal.fire({ icon: 'error', title: 'Server Error', text: 'Please try again.' });
+      },
+      complete: function () {
+        $('#qc_saveBtn').prop('disabled', false);
+      }
+    });
+  });
+
+  // rows added later via "Add Person" should also know the newly created customers
+  $('#addRow').on('click', function () {
+    const $row = $('#tableBody tr').last();
+    const $sel = $row.find('select.select-customers');
+    window.quickCustomers.forEach(function (c) {
+      if ($sel.find('option[value="' + c.id + '"]').length === 0) {
+        $sel.append(new Option(c.name, c.id, false, false));
+      }
+    });
+    $sel.trigger('change');
+  });
+});
 </script>
