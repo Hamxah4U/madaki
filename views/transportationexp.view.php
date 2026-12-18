@@ -842,6 +842,149 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
                   <?php endforeach; ?>
                 </tfoot>
             </table>
+
+            <?php
+// Animal type names (loaded once)
+$animalTypeMap = [];
+foreach ($db->query("SELECT deptID, Department FROM `department_tbl`")->fetchAll(PDO::FETCH_ASSOC) as $d) {
+    $animalTypeMap[$d['deptID']] = $d['Department'];
+}
+
+// Group records by Kudu market
+$kuduGroups = [];
+foreach ($records as $r) {
+    if (empty($r['m3name'])) continue;
+    $kuduGroups[$r['m3name']][] = $r;
+}
+ksort($kuduGroups);
+
+function kuduBalanceCell($bal) {
+    if ($bal > 0) return '<span class="text-warning">' . number_format($bal) . ' Remaining</span>';
+    if ($bal < 0) return '<span class="text-success">' . number_format(abs($bal)) . ' Over</span>';
+    return '<span class="text-primary">Cleared</span>';
+}
+?>
+
+<div id="kuduGroups" class="mt-4 table-responsive">
+  <table class="table table-bordered text-nowrap">
+    <thead>
+      <tr class="bg-primary text-black">
+        <th colspan="14">
+          LIST OF KUDU MARKET GROUPS
+          <button type="button" class="btn btn-dark btn-sm no-print ml-2" onclick="printDiv('kuduGroups')">Print all Kudu</button>
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <?php if (empty($kuduGroups)): ?>
+      <tr><td colspan="14" class="text-center">No Kudu market has been assigned yet.</td></tr>
+      <?php endif; ?>
+
+      <?php
+        $g = ['animal'=>0,'death'=>0,'surv'=>0,'exp'=>0,'f'=>0,'s'=>0,'t'=>0,'paid'=>0,'bal'=>0];
+        foreach ($kuduGroups as $kName => $rowsK):
+          $s = ['animal'=>0,'death'=>0,'surv'=>0,'exp'=>0,'f'=>0,'s'=>0,'t'=>0,'paid'=>0,'bal'=>0];
+          $kAttr = htmlspecialchars($kName, ENT_QUOTES);
+      ?>
+      <tr class="table-dark text-primary" data-kudu-group="<?= $kAttr ?>">
+        <td colspan="14">
+          <button type="button" class="btn btn-light btn-sm no-print kuduPrintBtn" data-kudu="<?= $kAttr ?>">Print</button>
+          <strong>Kudu Market: <?= htmlspecialchars($kName) ?></strong>
+        </td>
+      </tr>
+      <tr style="background:#f2f2f2; font-weight:bold;" data-kudu-group="<?= $kAttr ?>">
+        <td>#</td>
+        <td>Customer</td>
+        <td>Total Animal</td>
+        <td>Animal Type</td>
+        <td>Death</td>
+        <td>Surviving</td>
+        <td>Expected Amount</td>
+        <td>1st</td>
+        <td>2nd</td>
+        <td>3rd</td>
+        <td>Total Paid</td>
+        <td>Balance</td>
+      </tr>
+
+      <?php
+        $n = 0;
+        foreach ($rowsK as $r):
+          $n++;
+          $expected = (float)$r['animalPrice'] * (int)$r['surviving_animal'];
+          $bal      = round($expected - (float)$r['total']);
+
+          $s['animal'] += (int)$r['total_animal'];
+          $s['death']  += (int)$r['death_animal'];
+          $s['surv']   += (int)$r['surviving_animal'];
+          $s['exp']    += $expected;
+          $s['f']      += (float)$r['first_payment'];
+          $s['s']      += (float)$r['second_payment'];
+          $s['t']      += (float)$r['third_payment'];
+          $s['paid']   += (float)$r['total'];
+          $s['bal']    += $bal;
+      ?>
+      <tr data-kudu-group="<?= $kAttr ?>">
+        <td><?= $n ?></td>
+        <td><?= htmlspecialchars($r['customer_name'] ?? $r['fullname']) ?></td>
+        <td><?= $r['total_animal'] ?></td>
+        <td><?= htmlspecialchars($animalTypeMap[$r['animal_id']] ?? 'Unknown') ?></td>
+        <td><?= $r['death_animal'] ?></td>
+        <td><?= $r['surviving_animal'] ?></td>
+        <td><?= number_format($expected) ?></td>
+        <td><?= number_format($r['first_payment']) ?></td>
+        <td><?= number_format($r['second_payment']) ?></td>
+        <td><?= number_format($r['third_payment']) ?></td>
+        <td><?= number_format($r['total']) ?></td>
+        <td><?= kuduBalanceCell($bal) ?></td>
+      </tr>
+      <?php endforeach; ?>
+
+      <tr style="background:#ffeeba; font-weight:bold;" data-kudu-group="<?= $kAttr ?>">
+        <td colspan="2">Subtotal (<?= htmlspecialchars($kName) ?>)</td>
+        <td><?= $s['animal'] ?></td>
+        <td></td>
+        <td><?= $s['death'] ?></td>
+        <td><?= $s['surv'] ?></td>
+        <td>₦<?= number_format($s['exp']) ?></td>
+        <td>₦<?= number_format($s['f']) ?></td>
+        <td>₦<?= number_format($s['s']) ?></td>
+        <td>₦<?= number_format($s['t']) ?></td>
+        <td>₦<?= number_format($s['paid']) ?></td>
+        <td><?= kuduBalanceCell($s['bal']) ?></td>
+      </tr>
+      <tr><td colspan="12">&nbsp;</td></tr>
+
+      <?php
+          foreach ($g as $k => $v) { $g[$k] += $s[$k]; }
+        endforeach;
+      ?>
+    </tbody>
+
+    <?php if (!empty($kuduGroups)): ?>
+    <tfoot>
+      <tr style="background:#f1f1f1; font-weight:bold; color:red;">
+        <td colspan="2">GRAND TOTAL (All Kudu Markets)</td>
+        <td><?= $g['animal'] ?></td>
+        <td></td>
+        <td><?= $g['death'] ?></td>
+        <td><?= $g['surv'] ?></td>
+        <td>₦<?= number_format($g['exp']) ?></td>
+        <td>₦<?= number_format($g['f']) ?></td>
+        <td>₦<?= number_format($g['s']) ?></td>
+        <td>₦<?= number_format($g['t']) ?></td>
+        <td>₦<?= number_format($g['paid']) ?></td>
+        <td><?= kuduBalanceCell($g['bal']) ?></td>
+      </tr>
+    </tfoot>
+    <?php endif; ?>
+  </table>
+</div>
+
+
+           
+
+           
             </div>
             
 
@@ -2677,11 +2820,53 @@ $next = $nextStmt->fetch(PDO::FETCH_ASSOC);
 </script>
 
 <!-- Quick add customer (no page reload) -->
+<!-- Quick add customer (no page reload) -->
 <script>
 $(document).ready(function () {
-  let $targetSelect = null;      // the dropdown that opened the modal
-  window.quickCustomers = [];    // remembers new customers for rows added later
+  let $targetSelect = null;     // the dropdown whose button was clicked
+  window.customerList = null;   // latest active customers from the server
 
+  // Rebuild every customer dropdown from the server list
+  function refreshCustomerSelects(forcedNewId) {
+    // ids that existed before the refresh (used to detect the new customer)
+    const oldIds = new Set();
+    if ($targetSelect) {
+      $targetSelect.find('option').each(function () { oldIds.add(String(this.value)); });
+    }
+
+    return $.ajax({
+      url: 'model/customer_actions.php',
+      type: 'POST',
+      dataType: 'json',
+      data: { action: 'fetch' }
+    }).then(function (res) {
+      if (res.status !== 'success') return;
+      const list = res.data;
+      window.customerList = list;
+
+      // work out which customer is the new one
+      let newId = forcedNewId ? String(forcedNewId) : null;
+      if (!newId) {
+        const added = list.find(c => !oldIds.has(String(c.id)));
+        if (added) newId = String(added.id);
+      }
+
+      $('select.select-customers').each(function () {
+        const $sel = $(this);
+        const isTarget = $targetSelect && this === $targetSelect[0];
+        const keep = $sel.val();            // keep whatever was chosen
+
+        $sel.empty().append(new Option('--select--', '', false, false));
+        list.forEach(function (c) {
+          $sel.append(new Option(c.fullname, c.id, false, false));
+        });
+
+        $sel.val(isTarget && newId ? newId : keep).trigger('change');
+      });
+    });
+  }
+
+  // open the modal
   $(document).on('click', '.quickAddCustomerBtn', function () {
     $targetSelect = $(this).closest('td').find('select.select-customers');
     $('#quickCustomerForm')[0].reset();
@@ -2689,6 +2874,7 @@ $(document).ready(function () {
     $('#quickCustomerModal').modal('show');
   });
 
+  // save the customer
   $('#quickCustomerForm').on('submit', function (e) {
     e.preventDefault();
     $('#qc_errorPhone').text('');
@@ -2698,47 +2884,102 @@ $(document).ready(function () {
       url: 'model/customer_actions.php',
       type: 'POST',
       dataType: 'json',
-      data: $(this).serialize() + '&action=add&email=',
-      success: function (res) {
-        if (res.status === 'success') {
-          window.quickCustomers.push({ id: res.id, name: res.fullname });
-
-          // add the new customer to every customer dropdown on the page
-          $('select.select-customers').each(function () {
-            const isTarget = $targetSelect && this === $targetSelect[0];
-            const opt = new Option(res.fullname, res.id, isTarget, isTarget);
-            $(this).append(opt).trigger('change');
-          });
-
+      data: $(this).serialize() + '&action=add&email='
+    }).done(function (res) {
+      if (res.status === 'success') {
+        refreshCustomerSelects(res.id).always(function () {
           $('#quickCustomerModal').modal('hide');
           Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1500 })
               .fire({ icon: 'success', title: 'Customer added and selected' });
-        } else if (res.field === 'phone') {
-          $('#qc_errorPhone').text(res.message);
-        } else {
-          Swal.fire({ icon: 'error', title: 'Failed', text: res.message });
-        }
-      },
-      error: function (xhr) {
-        console.log(xhr.responseText);
-        Swal.fire({ icon: 'error', title: 'Server Error', text: 'Please try again.' });
-      },
-      complete: function () {
-        $('#qc_saveBtn').prop('disabled', false);
+        });
+      } else if (res.field === 'phone') {
+        $('#qc_errorPhone').text(res.message);
+      } else {
+        Swal.fire({ icon: 'error', title: 'Failed', text: res.message });
       }
+    }).fail(function (xhr) {
+      console.log(xhr.responseText);
+      Swal.fire({ icon: 'error', title: 'Server Error', text: 'Please try again.' });
+    }).always(function () {
+      $('#qc_saveBtn').prop('disabled', false);
     });
   });
 
-  // rows added later via "Add Person" should also know the newly created customers
+  // rows added later with "Add Person" get the latest list too
   $('#addRow').on('click', function () {
-    const $row = $('#tableBody tr').last();
-    const $sel = $row.find('select.select-customers');
-    window.quickCustomers.forEach(function (c) {
-      if ($sel.find('option[value="' + c.id + '"]').length === 0) {
-        $sel.append(new Option(c.name, c.id, false, false));
-      }
+    if (!window.customerList) return;       // nothing new was added yet
+    const $sel = $('#tableBody tr').last().find('select.select-customers');
+    $sel.empty().append(new Option('--select--', '', false, false));
+    window.customerList.forEach(function (c) {
+      $sel.append(new Option(c.fullname, c.id, false, false));
     });
-    $sel.trigger('change');
+    $sel.val('').trigger('change');
   });
 });
+</script>
+
+<script>
+document.addEventListener('click', function (e) {
+  const btn = e.target.closest('.kuduPrintBtn');
+  if (btn) printKuduSection(btn.dataset.kudu);
+});
+
+function printKuduSection(kuduName) {
+  // collect only the rows that belong to this Kudu market
+  const rows = Array.from(document.querySelectorAll('tr[data-kudu-group]'))
+    .filter(r => r.dataset.kuduGroup === kuduName);
+
+  if (!rows.length) {
+    alert('Could not find data for Kudu market: ' + kuduName);
+    return;
+  }
+
+  const rowsHtml = rows.map(r => r.outerHTML).join('');
+
+  const fullContent = `
+    <div class="print-header">
+      <center><h1>BASHIR MADAKI TRANSPORTATION RECORD</h1></center>
+      <h3>Kudu Market: ${kuduName}</h3>
+      <table>
+        <tr>
+          <th>Driver</th>
+          <th>Yan Waju</th>
+          <th>Motor No</th>
+          <th>Date</th>
+        </tr>
+        <tr>
+          <td><?= !empty($driverInfo['driver_name']) ? $driverInfo['driver_name'] : '' ?></td>
+          <td><?= !empty($driverInfo['yan_waju']) ? $driverInfo['yan_waju'] : '' ?></td>
+          <td><?= !empty($driverInfo['bossno']) ? $driverInfo['bossno'] : '' ?></td>
+          <td><?= !empty($driverInfo['deliverydate']) ? $driverInfo['deliverydate'] : '' ?></td>
+        </tr>
+      </table>
+    </div>
+    <table>
+      <tbody>${rowsHtml}</tbody>
+    </table>`;
+
+  const win = window.open('', '', 'width=900,height=650');
+  win.document.write(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>Kudu Market - ${kuduName}</title>
+      <style>
+        @page { size: A4; margin: 10mm; }
+        body { font-family: Arial, sans-serif; font-size: 14px; padding: 10px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+        th, td { border: 1px solid #000; padding: 5px; text-align: left; }
+        th { background: #f2f2f2; }
+        .print-header { margin-bottom: 10px; }
+        .print-header h3 { margin: 10px 0; font-size: 18px; }
+        .no-print { display: none; }
+      </style>
+    </head>
+    <body>${fullContent}</body>
+    </html>`);
+  win.document.close();
+  win.focus();
+  win.print();
+}
 </script>

@@ -36,12 +36,12 @@ if (isset($_POST['action'])) {
     if ($action === 'add') {
         $fullname   = trim($_POST['fname'] ?? '');
         $email      = trim($_POST['email'] ?? '');
-        $phone      = trim($_POST['phone'] ?? '');
+        $phone      = trim($_POST['phone'] ?? null);
         $address    = trim($_POST['address'] ?? '');
         $password   = password_hash('password123', PASSWORD_DEFAULT);
         $created_by = $_SESSION['userID'] ?? 'Admin';
 
-        if (empty($fullname) || empty($phone)) {
+        if (empty($fullname) /*|| empty($phone)*/ ) {
             echo json_encode(['status' => 'error', 'message' => 'Please fill in all required fields.']);
             exit;
         }
@@ -58,12 +58,23 @@ if (isset($_POST['action'])) {
             }
 
             // 2. Check phone
-            $checkPhone = $db->conn->prepare("SELECT * FROM `customers_tbl` WHERE `phone` = ?");
-            $checkPhone->execute([$phone]);
-            if ($checkPhone->rowCount() > 0) {
-                echo json_encode(['status' => 'error', 'field' => 'phone', 'message' => 'Phone number already exists!']);
-                exit;
+            $phone = trim((string)($phone ?? ''));
+            $phone = $phone === '' ? null : $phone;
+
+            if ($phone !== null) {
+                $checkPhone = $db->conn->prepare("SELECT 1 FROM `customers_tbl` WHERE `phone` = ? LIMIT 1");
+                $checkPhone->execute([$phone]);
+
+                if ($checkPhone->rowCount() > 0) {
+                    echo json_encode([
+                        'status' => 'error',
+                        'field' => 'phone',
+                        'message' => 'Phone number already exists!'
+                    ]);
+                    exit;
+                }
             }
+
 
             $emailToStore = !empty($email) ? $email : null;
 
